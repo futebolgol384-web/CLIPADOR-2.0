@@ -1,4 +1,4 @@
-lname: Aplicar ZIP
+name: Aplicar ZIP
 
 on:
   push:

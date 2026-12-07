@@ -1,77 +1,41 @@
-
-name: Aplicar ZIP e gerar APK
+lname: Aplicar ZIP
 
 on:
   push:
     paths:
       - "*.zip"
-      - "**/*.zip"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
-  build:
+  aplicar:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Baixar repositorio
+      - name: Baixar repositório
         uses: actions/checkout@v4
 
-      - name: Configurar Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Instalar ferramentas
+      - name: Descompactar o ZIP na raiz
         run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip rsync
+          ZIP=$(ls *.zip | head -n 1)
+          echo "Usando: $ZIP"
+          mkdir -p /tmp/extraido
+          unzip -o "$ZIP" -d /tmp/extraido
+          PASTA=$(ls -d /tmp/extraido/*/ | head -n 1)
+          cp -a "$PASTA". .
+          rm -f "$ZIP"
 
-      - name: Extrair projeto Android
+      - name: Salvar arquivos no repositório
         run: |
-          set -e
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Aplicar conteudo do ZIP" || echo "Nada para salvar"
+          git push
 
-          ZIP=$(find . -maxdepth 2 -type f -name "*.zip" | head -n 1)
-
-          if [ -z "$ZIP" ]; then
-            echo "ERRO: ZIP nao encontrado."
-            exit 1
-          fi
-
-          mkdir -p /tmp/vnix-project
-          unzip -q "$ZIP" -d /tmp/vnix-project
-
-          ROOT=$(find /tmp/vnix-project -name settings.gradle.kts -printf '%h\n' | head -n 1)
-
-          if [ -z "$ROOT" ]; then
-            echo "ERRO: Projeto Gradle nao encontrado."
-            exit 1
-          fi
-
-          if [ ! -f "$ROOT/app/build.gradle.kts" ]; then
-            echo "ERRO: Configuracao Android nao encontrada."
-            exit 1
-          fi
-
-          rsync -a --delete \
-            --exclude='.git/' \
-            --exclude='.github/' \
-            --exclude='*.zip' \
-            "$ROOT/" ./
-
-      - name: Gerar APK
-        run: |
-          set -e
-          chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Disponibilizar APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: VNIX-Clipador-APK
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
+      - name: Iniciar a geração do APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build-apk.yml

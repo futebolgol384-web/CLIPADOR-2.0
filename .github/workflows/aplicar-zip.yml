@@ -1,1 +1,72 @@
+name: Aplicar ZIP e preparar APK
 
+on:
+  push:
+    paths:
+      - "*.zip"
+      - "**/*.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  aplicar-zip:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+        with:
+          token: ${{ github.token }}
+
+      - name: Preparar ambiente
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip rsync
+
+      - name: Encontrar e extrair ZIP
+        run: |
+          set -e
+
+          ZIP=$(find . -type f -name "*.zip" \
+            -not -path "./.git/*" | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "Nenhum arquivo ZIP encontrado."
+            exit 1
+          fi
+
+          mkdir -p /tmp/vnix-project
+          unzip -q "$ZIP" -d /tmp/vnix-project
+
+          ROOT=/tmp/vnix-project
+
+          if [ -d "$ROOT/CLIPADOR--main" ]; then
+            ROOT="$ROOT/CLIPADOR--main"
+          fi
+
+          if [ ! -f "$ROOT/settings.gradle.kts" ] || \
+             [ ! -f "$ROOT/app/build.gradle.kts" ]; then
+            echo "Estrutura Android nao encontrada."
+            exit 1
+          fi
+
+          rsync -a --delete \
+            --exclude='.git/' \
+            --exclude='.github/workflows/aplicar-zip.yml' \
+            "$ROOT/" ./
+
+      - name: Salvar arquivos atualizados
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Atualizar projeto VNIX Clipador"
+            git push
+          fi
+          
